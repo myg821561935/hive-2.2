@@ -1872,7 +1872,11 @@ public class Hive {
         }
         try {
           LOG.debug("Adding new partition " + newTPart.getSpec());
-          getSynchronizedMSC().add_partition(newTPart.getTPartition());
+          org.apache.hadoop.hive.metastore.api.Partition addedPart =
+              getSynchronizedMSC().add_partition(newTPart.getTPartition());
+          // The metastore initializes server-owned fields such as createTime. Keep the returned
+          // object so a following StatsTask does not write the client's default values back.
+          newTPart = new Partition(tbl, addedPart);
         } catch (AlreadyExistsException aee) {
           // With multiple users concurrently issuing insert statements on the same partition has
           // a side effect that some queries may not see a partition at the time when they're issued,

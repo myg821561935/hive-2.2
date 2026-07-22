@@ -40,6 +40,7 @@ import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat;
+import org.apache.hadoop.hive.ql.plan.LoadTableDesc.LoadFileType;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.ql.stats.StatsUtils;
 import org.apache.hadoop.hive.serde.serdeConstants;
@@ -682,6 +683,39 @@ public class TestHive extends TestCase {
       System.err.println(StringUtils.stringifyException(e));
       System.err.println("testPartition() failed");
       throw e;
+    }
+  }
+
+  public void testLoadPartitionUsesMetastoreCreateTime() throws Throwable {
+    String dbName = Warehouse.DEFAULT_DATABASE_NAME;
+    String tableName = "table_for_test_load_partition_create_time";
+    Path loadPath = null;
+    FileSystem fs = null;
+    try {
+      Table table = createPartitionedTable(dbName, tableName);
+      fs = table.getPath().getFileSystem(hiveConf);
+      loadPath = new Path(table.getPath().getParent(), tableName + "_load");
+      fs.delete(loadPath, true);
+      assertTrue(fs.mkdirs(loadPath));
+      fs.create(new Path(loadPath, "data")).close();
+
+      Map<String, String> partitionSpec = new ImmutableMap.Builder<String, String>()
+          .put("ds", "2026-07-14")
+          .put("hr", "00")
+          .build();
+      Partition partition = hm.loadPartition(loadPath, table, partitionSpec,
+          LoadFileType.REPLACE_ALL, true, false, false, false, true, null, 0, true);
+
+      assertTrue("The partition returned by loadPartition must contain the metastore createTime",
+          partition.getTPartition().getCreateTime() > 0);
+      Partition storedPartition = hm.getPartition(table, partitionSpec, false);
+      assertEquals(partition.getTPartition().getCreateTime(),
+          storedPartition.getTPartition().getCreateTime());
+    } finally {
+      cleanUpTableQuietly(dbName, tableName);
+      if (fs != null && loadPath != null) {
+        fs.delete(loadPath, true);
+      }
     }
   }
 

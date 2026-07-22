@@ -456,6 +456,7 @@ public class HiveAlterHandler implements AlterHandler {
               "Unable to alter partition because table or database does not exist.");
         }
         oldPart = msdb.getPartition(catName, dbname, name, new_part.getValues());
+        preservePartitionCreateTime(oldPart, new_part);
         if (MetaStoreUtils.requireCalStats(oldPart, new_part, tbl, environmentContext)) {
           // if stats are same, no need to update
           if (MetaStoreUtils.isFastStatsSame(oldPart, new_part)) {
@@ -518,6 +519,7 @@ public class HiveAlterHandler implements AlterHandler {
         throw new InvalidObjectException(
             "Unable to rename partition because old partition does not exist");
       }
+      preservePartitionCreateTime(oldPart, new_part);
 
       Partition check_part;
       try {
@@ -690,6 +692,7 @@ public class HiveAlterHandler implements AlterHandler {
         }
 
         Partition oldTmpPart = msdb.getPartition(catName, dbname, name, tmpPart.getValues());
+        preservePartitionCreateTime(oldTmpPart, tmpPart);
         oldParts.add(oldTmpPart);
         partValsList.add(tmpPart.getValues());
 
@@ -738,6 +741,13 @@ public class HiveAlterHandler implements AlterHandler {
     }
 
     return oldParts;
+  }
+
+  private static void preservePartitionCreateTime(Partition oldPart, Partition newPart) {
+    if ((!newPart.isSetCreateTime() || newPart.getCreateTime() <= 0)
+        && oldPart.isSetCreateTime()) {
+      newPart.setCreateTime(oldPart.getCreateTime());
+    }
   }
 
   private boolean checkPartialPartKeysEqual(List<FieldSchema> oldPartKeys,
